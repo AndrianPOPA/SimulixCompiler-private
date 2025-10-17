@@ -1,13 +1,26 @@
 import os
 import logging
+import sys
 from flask import Flask, request, jsonify, Response, send_from_directory
 from flask_cors import CORS
 from datetime import datetime
 
-from parser import Parser
-from generator import Generator
-from utils import Utils
-import globals
+try:
+    from parser import Parser
+    from generator import Generator
+    from utils import Utils
+    import globals
+except ImportError as e:
+    logging.error(f"Import error: {e}")
+    # Fallback: try direct import
+    try:
+        from parser import Parser
+        from generator import Generator
+        from utils import Utils
+        import globals
+    except ImportError as e2:
+        logging.error(f"Fallback import also failed: {e2}")
+        raise
 
 app = Flask(__name__)
 CORS(app)
@@ -60,26 +73,25 @@ def health():
 def run_code():
     try:
         logger.info("Processing new request for code execution")
-        
+
         # Get JSON data from request
         data = request.json
         if not data:
             return jsonify({'error': 'No data sent'}), 400
-        
+
         # Extract files from request
         globals.files = data.get('files', {})
-        
+
         if not globals.files:
             return jsonify({'error': 'No files found for processing'}), 400
-        
+
         logger.info(f"Processing {len(globals.files)} files")
-        
-        # DEBUG
-        # Build initial result showing received files
-        # result = "Files received:\n\n"
+
+        result = "Files received:\n\n"
+        # Debug showing files received
         # for filename, content in globals.files.items():
         #     result += f"=== {filename} ===\n{content[:200]}{'...' if len(content) > 200 else ''}\n\n"
-        
+
         result += f"Total: {len(globals.files)} files processed!\n\n"
 
         # Reset all global variables for fresh processing
@@ -94,16 +106,33 @@ def run_code():
         globals.final_coefficients.clear()
         globals.other_diff_coeffs.clear()
         output_buffer = Utils.clear_captured_output()
+        globals.spaces = 4
 
         # Start code processing
         Utils.reset_file()
         Utils.write_in_file("# include \"simulix.h\"")
         Utils.write_in_file("int main()")
         Utils.write_in_file("{")
-        
+
         # logger.info("Starting to process main.smlx file") DEBUG
         Parser.read_file("main.smlx")
         Utils.write_in_file("}")
+        print("PROCESARE COEFICIENTI")
+        Generator.process_equation_coefficients()
+        if "t" in globals.final_coefficients and globals.final_coefficients["t"]:
+            # Print results for verification
+            print("Main variables:", globals.main_variables)
+            print("All differential types:", sorted(globals.all_variables))
+            print("\nFinal coefficients:")
+            for var, coefs in globals.final_coefficients.items():
+                print(f"  {var}: {coefs}")
+            print("\nOther diff coeffs:", globals.other_diff_coeffs)
+            Generator.floatA()
+            Generator.floatB()
+            Generator.floatgradA()
+            Generator.floatgradB()
+            Generator.floathessA()
+            Generator.floathessB()
 
         # Read the generated output file
         output_file_path = "/app/outputs/output.txt"
@@ -122,7 +151,7 @@ def run_code():
 
         logger.info("Processing completed successfully")
         return Response(combined_output, mimetype='text/plain; charset=utf-8')
-    
+
     except Exception as e:
         logger.error(f"Error in code processing: {str(e)}")
         return jsonify({'error': f'Server error: {str(e)}'}), 500
@@ -140,7 +169,7 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
     # Get debug mode from environment variable
     debug = os.environ.get('FLASK_DEBUG', 'False').lower() == 'true'
-    
+
     logger.info(f"Starting SimuliX server on port {port}")
     # Run the Flask app
     app.run(host='0.0.0.0', port=port, debug=debug)

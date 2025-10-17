@@ -1,10 +1,40 @@
+"""
+Source code parser for the SimuliX compiler.
+
+This module handles parsing of SimuliX source code and translates
+it into equivalent C++ code. It processes language constructs
+including variables, control structures, functions, and models.
+
+The parser uses regular expressions for pattern matching and
+recursive descent for nested structures.
+"""
+
 import re
 import globals
 from utils import Utils
 
 class Parser:
+    """
+    Main parser class for SimuliX source code.
+    
+    This class provides static methods to parse different language
+    constructs and generate corresponding C++ code.
+    """
+    
     @staticmethod
     def process_include(line):
+        """
+        Process include statements for file inclusion.
+        
+        Handles recursive file inclusion with loop detection.
+        Files are read and parsed immediately when encountered.
+        
+        Args:
+            line (str): The include statement line
+            
+        Raises:
+            SystemExit: If syntax is incorrect or circular inclusion detected
+        """
         print("Processing include statement:", line)  # Debug 
         words = line.split()
         print("Split words:", words)  # Debug
@@ -22,6 +52,17 @@ class Parser:
 
     @staticmethod
     def process_write(line):
+        """
+        Process write statements for output generation.
+        
+        Translates SimuliX write statements into C++ cout statements.
+        
+        Args:
+            line (str): The write statement line
+            
+        Note:
+            Supports multiple comma-separated arguments.
+        """
         #print("Processing write statement:", line) # Debug 
 
         pattern = r'^write\((.*)\)$'
@@ -40,6 +81,17 @@ class Parser:
 
     @staticmethod
     def process_read(line):
+        """
+        Process read statements for input handling.
+        
+        Translates SimuliX read statements into C++ cin statements.
+        
+        Args:
+            line (str): The read statement line
+            
+        Note:
+            Supports multiple comma-separated variables.
+        """
         pattern = r'^read\(([a-zA-Z_]\w*(\s*,\s*[a-zA-Z_]\w*)*)\)$'
         match = re.match(pattern, line)
         if not match:
@@ -52,6 +104,18 @@ class Parser:
 
     @staticmethod
     def process_equation(equations):
+        """
+        Process differential equations for model definitions.
+        
+        Generates C++ code to store equation strings for later coefficient extraction.
+        
+        Args:
+            equations (list): List of equation strings to process
+            
+        Note:
+            Stores equations in global [equations](file:///c%3A/Users/Andrian/Documents/GitHub/SimulixCompiler-private/globals.py#L22-L22) list for coefficient processing.
+        """
+        print("Processing equations:", equations)  # Debug
         Utils.capture_print(" "*globals.spaces,"this->eq = new Equation[",len(globals.equations),"];",sep="")
         iteration=0
         times_prefix=[]
@@ -65,6 +129,23 @@ class Parser:
 
     @staticmethod
     def process_model(line, file_lines, line_index):
+        """
+        Process model definitions.
+        
+        Parses model declarations, parameters, variables, and equations
+        to generate corresponding C++ class definitions.
+        
+        Args:
+            line (str): The model declaration line
+            file_lines (list): All lines in the current file
+            line_index (int): Current line index in the file
+            
+        Returns:
+            int: Index of the line following the model definition
+            
+        Note:
+            Models are translated to C++ classes inheriting from a base Model class.
+        """
         line = line.strip()
 
         pattern = r'^def model (\w+)\(([\w\s,]*)\)'
@@ -143,6 +224,23 @@ class Parser:
 
     @staticmethod
     def process_while(line, lines, start_index):
+        """
+        Process while loop constructs.
+        
+        Translates SimuliX while statements into C++ while loops
+        with proper nesting and indentation handling.
+        
+        Args:
+            line (str): The while statement line
+            lines (list): All lines in the current file
+            start_index (int): Index of the while statement line
+            
+        Returns:
+            int: Index of the line following the while loop
+            
+        Note:
+            Recursively processes nested constructs within the loop body.
+        """
         # Scoatem 'while' din linie și extragem condiția
         condition = line[len('while'):].strip()
 
@@ -188,6 +286,23 @@ class Parser:
 
     @staticmethod
     def process_for(line, lines, start_index):
+        """
+        Process for loop constructs.
+        
+        Translates SimuliX for statements into C++ for loops
+        with support for custom step values.
+        
+        Args:
+            line (str): The for statement line
+            lines (list): All lines in the current file
+            start_index (int): Index of the for statement line
+            
+        Returns:
+            int: Index of the line following the for loop
+            
+        Note:
+            Supports syntax: for variable = start to end [, step]
+        """
         print("Processing for loop:", line)
         tokens = re.split(r'(\s+|=|,)', line)
         tokens = [token for token in tokens if token.strip()]
@@ -234,6 +349,21 @@ class Parser:
 
     @staticmethod
     def process_vector(vector):
+        """
+        Parse vector declaration syntax.
+        
+        Extracts vector name and dimension information from declaration strings.
+        
+        Args:
+            vector (str): Vector declaration string
+            
+        Returns:
+            tuple: (name, indices) where name is the vector identifier
+                   and indices is a list of dimension specifications
+            
+        Raises:
+            SystemExit: If syntax is invalid or index is below 1
+        """
         pattern = r'^([A-Za-z0-9_-]+)((\[[A-Za-z0-9_]+\])*)$'
         match = re.match(pattern, vector)
         if match:
@@ -254,6 +384,19 @@ class Parser:
 
     @staticmethod
     def process_var(line):
+        """
+        Process variable declarations.
+        
+        Translates SimuliX variable declarations into appropriate
+        C++ type declarations, handling arrays and dynamic vectors.
+        
+        Args:
+            line (str): The variable declaration line
+            
+        Note:
+            Handles special types Integer->long int, Real->long double
+            and generates dynamic allocation code for vectors.
+        """
         # Expresie regulată pentru a potrivi tipuri cu sau fără paranteze și parametri
         pattern = r'^var\s+([\w\s,]+):\s*([\w]+)(\([^)]*\))?$'
         match = re.match(pattern, line)
@@ -296,7 +439,16 @@ class Parser:
         else:
             Utils.write_in_file("Syntax error")
 
+    @staticmethod
     def process_var_model(line):
+        """
+        Process variable declarations in model context.
+        
+        Similar to [process_var](file:///c%3A/Users/Andrian/Documents/GitHub/SimulixCompiler-private/parser.py#L282-L323) but captures output in buffer instead of writing to file.
+        
+        Args:
+            line (str): The variable declaration line
+        """
         # Expresie regulată pentru a potrivi tipuri cu sau fără paranteze și parametri
         pattern = r'^var\s+([\w\s,]+):\s*([\w]+)(\([^)]*\))?$'
         match = re.match(pattern, line)
@@ -341,6 +493,19 @@ class Parser:
 
     @staticmethod
     def read_file(file_name):
+        """
+        Main file parsing entry point.
+        
+        Processes a complete file line by line, dispatching to appropriate
+        handlers for each language construct encountered.
+        
+        Args:
+            file_name (str): Name of the file to parse
+            
+        Note:
+            Uses global state to track opened files and prevent circular inclusion.
+            Implements recursive descent parsing for nested constructs.
+        """
         print(f"Reading file: {file_name}")
         if file_name in globals.opened_files:
             Utils.write_in_file(f"Error: {file_name} was already opened and it will create a loop")
@@ -382,6 +547,24 @@ class Parser:
 
     @staticmethod
     def process_macro(line, file_lines, line_index):
+        """
+        Process macro definitions.
+        
+        Stores macro definitions in global state for later expansion
+        during macro call processing.
+        
+        Args:
+            line (str): The macro definition line
+            file_lines (list): All lines in the current file
+            line_index (int): Index of the macro definition line
+            
+        Returns:
+            int: Index of the line following the macro definition
+            
+        Note:
+            Macros support parameterized definitions and are stored
+            in the global [macro_definitions](file:///c%3A/Users/Andrian/Documents/GitHub/SimulixCompiler-private/globals.py#L13-L13) dictionary.
+        """
         line = line.replace('macro', '').strip()
 
         if '(' not in line or ')' not in line:
@@ -408,6 +591,20 @@ class Parser:
 
     @staticmethod
     def process_macro_call(line, file):
+        """
+        Process macro invocations.
+        
+        Expands macro calls by substituting parameters and processing
+        the macro body with appropriate variable replacements.
+        
+        Args:
+            line (str): The macro call line
+            file (list): All lines in the current file
+            
+        Note:
+            Prevents infinite recursion by tracking currently processing macros.
+            Supports nested macro calls through recursive processing.
+        """
         # Extragem numele macro-ului și parametrii apelului
         macro_call = line.split('(')[0].strip()
         params = line.split('(')[1].rstrip(')').split(',')

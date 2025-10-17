@@ -14,19 +14,19 @@ class Generator:
         Utils.write_in_file("//Coefficients of t")
         Utils.write_in_file("float A(",end="")
         # Write all main variables as function parameters
-        for iteration in globals.main_variables:
-            Utils.write_in_file(iteration,",",sep="",end="")
-        Utils.write_in_file("i)")
+        for var in globals.main_variables:
+            Utils.write_in_file(var,",",sep="",end="")
+        Utils.write_in_file("int i)")
         globals.spaces+=8
         Utils.write_in_file(' ' * (globals.spaces-8),"{\n",' ' * (globals.spaces-4),"switch(i)\n",' ' * (globals.spaces-4),"{",sep="")
 
         # Generate case statements for each coefficient
-        for iteration in range(len(globals.final_coefficients["t"])):
-            # Multiply all coefficients together and return the result
-            Utils.write_in_file(" " * globals.spaces, "case ", iteration + 1, ": return ", "*".join(map(str, globals.final_coefficients["t"][iteration])), end=";\n", sep="")
+        for idx in range(len(globals.final_coefficients["t"])):
+            Utils.write_in_file(" " * globals.spaces, "case ", idx + 1, ": return ",
+                              globals.final_coefficients["t"][idx], end=";\n", sep="")
         globals.spaces-=8
         Utils.write_in_file(" "*(globals.spaces+4),"}\n"," "*globals.spaces,"}",sep="")
-    
+
     @staticmethod
     def floatgradA():
         """
@@ -34,37 +34,60 @@ class Generator:
         Computes first derivatives of coefficients with respect to each variable
         Uses nested switch statements for coefficient index (i) and variable index (j)
         """
-        Utils.write_in_file("float gradA(",end="")
+        Utils.write_in_file("float gradA(", end="")
+
         # Write all main variables as function parameters
-        for iteration in globals.main_variables:
-            Utils.write_in_file(iteration,",",sep="",end="")
-        Utils.write_in_file("i,j)")
-        globals.spaces+=8
-        Utils.write_in_file(' ' * (globals.spaces-8),"{\n",' ' * (globals.spaces-4),"switch(i)\n",' ' * (globals.spaces-4),"{",sep="")
+        for var in globals.main_variables:
+            Utils.write_in_file(var, ",", sep="", end="")
+        Utils.write_in_file("int i, int j)")
+
+        globals.spaces += 8
+        Utils.write_in_file(' ' * (globals.spaces - 8), "{\n", ' ' * (globals.spaces - 4),
+                            "switch(i)\n", ' ' * (globals.spaces - 4), "{", sep="")
+
+        # Create a local dict with all main variables as symbols
+        local_dict = {var: symbols(var) for var in globals.main_variables}
 
         # Outer switch: iterate through each coefficient
-        for iteration in range(len(globals.final_coefficients["t"])):
-            S = symbols('S')
+        for coef_idx in range(len(globals.final_coefficients["t"])):
+            coef_str = globals.final_coefficients["t"][coef_idx]
+
             # Parse the coefficient expression using sympy
-            f = parse_expr("*".join(map(str, globals.final_coefficients["t"][iteration])), local_dict={'S': S})
-            Utils.write_in_file(" "*globals.spaces,"case ",iteration+1,":",sep="")
-            globals.spaces+=4
-            Utils.write_in_file(' ' * globals.spaces,"switch(j)\n",' ' * globals.spaces,"{",sep="")
+            try:
+                f = parse_expr(coef_str, local_dict=local_dict)
+            except Exception as e:
+                print(f"Error parsing coefficient: {coef_str}, {e}")
+                f = None
+
+            Utils.write_in_file(" " * globals.spaces, "case ", coef_idx + 1, ":", sep="")
+            globals.spaces += 4
+            Utils.write_in_file(' ' * globals.spaces, "switch(j)\n", ' ' * globals.spaces, "{", sep="")
+
             # Inner switch: iterate through variables to compute derivatives
-            for iteration_2 in range(len(globals.main_variables)):
-                deriv=parse_expr(globals.main_variables[iteration_2], local_dict={'S':S})
-                Utils.write_in_file(' ' * (globals.spaces+4), "//Coefficient: ",f,sep="")
-                Utils.write_in_file(' ' * (globals.spaces+4), "//Derivative with respect to: ",deriv,sep="")
-                # Compute and write the derivative
-                Utils.write_in_file(" "*(globals.spaces+4),"case ",iteration_2+1,": return ",diff(f,deriv),end=";\n",sep="")
+            for var_idx, var_name in enumerate(globals.main_variables):
+                var_symbol = local_dict[var_name]
+
+                Utils.write_in_file(' ' * (globals.spaces + 4), "// Coefficient: ", coef_str, sep="")
+                Utils.write_in_file(' ' * (globals.spaces + 4), "// Derivative w.r.t. ", var_name, sep="")
+
+                # Compute the derivative
+                if f is not None:
+                    derivative = diff(f, var_symbol)
+                else:
+                    derivative = 0
+
+                Utils.write_in_file(" " * (globals.spaces + 4), "case ", var_idx + 1,
+                                  ": return ", derivative, end=";\n", sep="")
                 Utils.write_in_file()
-            Utils.write_in_file(' '*globals.spaces,"}",sep="")
-            globals.spaces-=4
-        globals.spaces-=8
-        Utils.write_in_file(" "*(globals.spaces+4),"}\n"," "*globals.spaces,"}",sep="")
+
+            Utils.write_in_file(' ' * globals.spaces, "}", sep="")
+            globals.spaces -= 4
+
+        globals.spaces -= 8
+        Utils.write_in_file(" " * (globals.spaces + 4), "}\n", " " * globals.spaces, "}", sep="")
 
     @staticmethod
-    def hessgradA():
+    def floathessA():
         """
         Generates the Hessian function hessA(variables, i, j, k)
         Computes second derivatives (Hessian matrix elements) of coefficients
@@ -72,43 +95,61 @@ class Generator:
         """
         Utils.write_in_file("float hessA(",end="")
         # Write all main variables as function parameters
-        for iteration in globals.main_variables:
-            Utils.write_in_file(iteration,",",sep="",end="")
-        Utils.write_in_file("i,j,k)")
+        for var in globals.main_variables:
+            Utils.write_in_file(var,",",sep="",end="")
+        Utils.write_in_file("int i, int j, int k)")
         globals.spaces+=8
         Utils.write_in_file(' ' * (globals.spaces-8),"{\n",' ' * (globals.spaces-4),"switch(i)\n",' ' * (globals.spaces-4),"{",sep="")
 
+        # Create local dict with symbols
+        local_dict = {var: symbols(var) for var in globals.main_variables}
+
         # Outer switch: iterate through each coefficient
-        for iteration in range(len(globals.final_coefficients["t"])):
-            S = symbols('S')
+        for coef_idx in range(len(globals.final_coefficients["t"])):
+            coef_str = globals.final_coefficients["t"][coef_idx]
+
             # Parse the coefficient expression
-            f = parse_expr("*".join(map(str, globals.final_coefficients["t"][iteration])), local_dict={'S': S})
-            Utils.write_in_file(" "*globals.spaces,"case ",iteration+1,":",sep="")
+            try:
+                f = parse_expr(coef_str, local_dict=local_dict)
+            except Exception as e:
+                print(f"Error parsing coefficient: {coef_str}, {e}")
+                f = None
+
+            Utils.write_in_file(" "*globals.spaces,"case ",coef_idx+1,":",sep="")
             globals.spaces+=4
             Utils.write_in_file(' ' * globals.spaces,"switch(j)\n",' ' * globals.spaces,"{",sep="")
+
             # Middle switch: first derivative variable
-            for iteration_2 in range(len(globals.main_variables)):
-                deriv=parse_expr(globals.main_variables[iteration_2], local_dict={'S':S})
+            for var1_idx, var1_name in enumerate(globals.main_variables):
+                var1_symbol = local_dict[var1_name]
+
                 # Compute first derivative
-                first_diff=diff(f,deriv)
-                Utils.write_in_file(" "*(globals.spaces+4),"case ",iteration_2+1,":",sep="")
+                first_diff = diff(f, var1_symbol) if f is not None else 0
+
+                Utils.write_in_file(" "*(globals.spaces+4),"case ",var1_idx+1,":",sep="")
                 globals.spaces+=4
                 Utils.write_in_file(' ' * (globals.spaces+4),"switch(k)\n",' ' * (globals.spaces+4),"{",sep="")
                 globals.spaces+=4
+
                 # Inner switch: second derivative variable
-                for iteration_3 in range(len(globals.main_variables)):
-                    deriv_2=parse_expr(globals.main_variables[iteration_3], local_dict={'S':S})
-                    Utils.write_in_file(' ' * (globals.spaces+4), "//Coefficient: ",f,sep="")
-                    Utils.write_in_file(' ' * (globals.spaces+4), "//First derivative with respect to: ",deriv,sep="")
-                    Utils.write_in_file(' ' * (globals.spaces+4), "//First derivative: ",first_diff,sep="")
-                    Utils.write_in_file(' ' * (globals.spaces+4), "//Second derivative with respect to: ",deriv_2,sep="")
+                for var2_idx, var2_name in enumerate(globals.main_variables):
+                    var2_symbol = local_dict[var2_name]
+
+                    Utils.write_in_file(' ' * (globals.spaces+4), "// Coefficient: ", coef_str, sep="")
+                    Utils.write_in_file(' ' * (globals.spaces+4), "// d/d", var1_name, sep="")
+                    Utils.write_in_file(' ' * (globals.spaces+4), "// d²/d", var2_name, sep="")
+
                     # Compute and write the second derivative
-                    Utils.write_in_file(" "*(globals.spaces+4),"case ",iteration_3+1,": return ",diff(first_diff,deriv_2),end=";\n",sep="")
+                    second_diff = diff(first_diff, var2_symbol) if first_diff != 0 else 0
+                    Utils.write_in_file(" "*(globals.spaces+4),"case ",var2_idx+1,": return ",second_diff,end=";\n",sep="")
                     Utils.write_in_file()
+
                 Utils.write_in_file(' '*globals.spaces,"}",sep="")
                 globals.spaces-=8
+
             Utils.write_in_file(' '*globals.spaces,"}",sep="")
             globals.spaces-=4
+
         globals.spaces-=8
         Utils.write_in_file(" "*(globals.spaces+4),"}\n"," "*globals.spaces,"}",sep="")
 
@@ -119,122 +160,163 @@ class Generator:
         Returns coefficients for differential equations (excluding 't' coefficients)
         Uses nested switch statements for equation index (i) and coefficient index (j)
         """
-        Utils.write_in_file("// Rest of the coefficients: ")
+        Utils.write_in_file("// Rest of the coefficients")
         Utils.write_in_file("float B(",end="")
         # Write all main variables as function parameters
-        for iteration in globals.main_variables:
-            Utils.write_in_file(iteration,",",sep="",end="")
-        Utils.write_in_file("i,j)")
+        for var in globals.main_variables:
+            Utils.write_in_file(var,",",sep="",end="")
+        Utils.write_in_file("int i, int j)")
         globals.spaces+=8
         Utils.write_in_file(' ' * (globals.spaces-8),"{\n",' ' * (globals.spaces-4),"switch(i)\n",' ' * (globals.spaces-4),"{",sep="")
+
         # Outer switch: iterate through main variables (equations)
-        for iteration in range(len(globals.main_variables)):
-            Utils.write_in_file(" "*(globals.spaces),"case ",iteration+1,":",sep="")
+        for eq_idx in range(len(globals.main_variables)):
+            Utils.write_in_file(" "*(globals.spaces),"case ",eq_idx+1,":",sep="")
             Utils.write_in_file(' ' * (globals.spaces+4),"switch(j)\n",' ' * (globals.spaces+4),"{",sep="")
+
             # Inner switch: iterate through other differential coefficients
-            for iteration_2 in range(len(globals.other_diff_coeffs)):
-                # Multiply coefficients and return
-                Utils.write_in_file(" "*(globals.spaces+8),"case ",iteration_2+1,": return ","*".join(map(str, globals.other_diff_coeffs[iteration_2][iteration])),end=";\n",sep="")
+            for coef_idx in range(len(globals.other_diff_coeffs)):
+                coef_str = globals.other_diff_coeffs[coef_idx][eq_idx]
+                Utils.write_in_file(" "*(globals.spaces+8),"case ",coef_idx+1,": return ",coef_str,end=";\n",sep="")
+
             Utils.write_in_file(" "*(globals.spaces+4),"}",sep="")
+
         globals.spaces-=8
         Utils.write_in_file(" "*(globals.spaces+4),"}\n"," "*globals.spaces,"}",sep="")
-        
+
     @staticmethod
     def floatgradB():
         """
-        Generates the gradient function gradB(variables, i, j, derivi)
+        Generates the gradient function gradB(variables, i, j, k)
         Computes first derivatives of B coefficients with respect to each variable
-        Uses triple-nested switch statements for equation (i), coefficient (j), and derivative variable (derivi)
+        Uses triple-nested switch statements for equation (i), coefficient (j), and derivative variable (k)
         """
         Utils.write_in_file("float gradB(",end="")
         # Write all main variables as function parameters
-        for iteration in globals.main_variables:
-            Utils.write_in_file(iteration,",",sep="",end="")
-        Utils.write_in_file("i,j,derivi)")
+        for var in globals.main_variables:
+            Utils.write_in_file(var,",",sep="",end="")
+        Utils.write_in_file("int i, int j, int k)")
         globals.spaces+=8
         Utils.write_in_file(' ' * (globals.spaces-8),"{\n",' ' * (globals.spaces-4),"switch(i)\n",' ' * (globals.spaces-4),"{",sep="")
-        # Outer switch: iterate through main variables (equations)
-        for iteration in range(len(globals.main_variables)):
-            W1,S = symbols('W1 S')
 
-            Utils.write_in_file(" "*(globals.spaces),"case ",iteration+1,":",sep="")
+        # Create local dict with symbols
+        local_dict = {var: symbols(var) for var in globals.main_variables}
+
+        # Outer switch: iterate through main variables (equations)
+        for eq_idx in range(len(globals.main_variables)):
+            Utils.write_in_file(" "*(globals.spaces),"case ",eq_idx+1,":",sep="")
             Utils.write_in_file(' ' * (globals.spaces+4),"switch(j)\n",' ' * (globals.spaces+4),"{",sep="")
+
             # Middle switch: iterate through other differential coefficients
-            for iteration_2 in range(len(globals.other_diff_coeffs)):
+            for coef_idx in range(len(globals.other_diff_coeffs)):
+                coef_str = globals.other_diff_coeffs[coef_idx][eq_idx]
+
                 # Parse the coefficient expression
-                f = parse_expr("*".join(map(str, globals.other_diff_coeffs[iteration_2][iteration])), local_dict={'S': S})
-                Utils.write_in_file(" "*(globals.spaces+8),"case ",iteration_2+1,":",sep="")
+                try:
+                    f = parse_expr(coef_str, local_dict=local_dict)
+                except Exception as e:
+                    print(f"Error parsing coefficient: {coef_str}, {e}")
+                    f = None
+
+                Utils.write_in_file(" "*(globals.spaces+8),"case ",coef_idx+1,":",sep="")
                 Utils.write_in_file(' ' * (globals.spaces+12),"switch(k)\n",' ' * (globals.spaces+12),"{",sep="")
+
                 # Inner switch: iterate through variables for derivatives
-                for iteration_3 in range(len(globals.main_variables)):
-                    deriv=parse_expr(globals.main_variables[iteration_3], local_dict={'S':S})
-                    Utils.write_in_file(' ' * (globals.spaces+16), "//Coefficient: ",f,sep="")
-                    Utils.write_in_file(' ' * (globals.spaces+16), "//Derivative with respect to: ",deriv,sep="")
+                for var_idx, var_name in enumerate(globals.main_variables):
+                    var_symbol = local_dict[var_name]
+
+                    Utils.write_in_file(' ' * (globals.spaces+16), "// Coefficient: ", coef_str, sep="")
+                    Utils.write_in_file(' ' * (globals.spaces+16), "// d/d", var_name, sep="")
+
                     # Compute and write the derivative
-                    Utils.write_in_file(" "*(globals.spaces+16),"case ",iteration_3+1,": return ",diff(f,deriv),end=";\n",sep="")
+                    derivative = diff(f, var_symbol) if f is not None else 0
+                    Utils.write_in_file(" "*(globals.spaces+16),"case ",var_idx+1,": return ",derivative,end=";\n",sep="")
                     Utils.write_in_file()
+
                 Utils.write_in_file(" "*(globals.spaces+12),"}",sep="")
+
             Utils.write_in_file(" "*(globals.spaces+4),"}",sep="")
+
         globals.spaces-=8
         Utils.write_in_file(" "*(globals.spaces+4),"}\n"," "*globals.spaces,"}",sep="")
-    
+
     @staticmethod
     def floathessB():
         """
         Generates the Hessian function hessB(variables, i, j, k, l)
         Computes second derivatives of B coefficients (Hessian matrix elements)
-        Uses quadruple-nested switch statements for equation (i), coefficient (j), 
+        Uses quadruple-nested switch statements for equation (i), coefficient (j),
         first variable (k), and second variable (l)
         """
         Utils.write_in_file("float hessB(",end="")
         # Write all main variables as function parameters
-        for iteration in globals.main_variables:
-            Utils.write_in_file(iteration,",",sep="",end="")
-        Utils.write_in_file("i,j,k,l)")
+        for var in globals.main_variables:
+            Utils.write_in_file(var,",",sep="",end="")
+        Utils.write_in_file("int i, int j, int k, int l)")
         globals.spaces+=8
         Utils.write_in_file(' ' * (globals.spaces-8),"{\n",' ' * (globals.spaces-4),"switch(i)\n",' ' * (globals.spaces-4),"{",sep="")
-        # Outermost switch: iterate through main variables (equations)
-        for iteration in range(len(globals.main_variables)):
-            W1,S = symbols('W1 S')
 
-            Utils.write_in_file(" "*(globals.spaces),"case ",iteration+1,":",sep="")
+        # Create local dict with symbols
+        local_dict = {var: symbols(var) for var in globals.main_variables}
+
+        # Outermost switch: iterate through main variables (equations)
+        for eq_idx in range(len(globals.main_variables)):
+            Utils.write_in_file(" "*(globals.spaces),"case ",eq_idx+1,":",sep="")
             Utils.write_in_file(' ' * (globals.spaces+4),"switch(j)\n",' ' * (globals.spaces+4),"{",sep="")
+
             # Second level switch: iterate through other differential coefficients
-            for iteration_2 in range(len(globals.other_diff_coeffs)):
+            for coef_idx in range(len(globals.other_diff_coeffs)):
+                coef_str = globals.other_diff_coeffs[coef_idx][eq_idx]
+
                 # Parse the coefficient expression
-                f = parse_expr("*".join(map(str, globals.other_diff_coeffs[iteration_2][iteration])), local_dict={'S': S})
-                Utils.write_in_file(" "*(globals.spaces+8),"case ",iteration_2+1,":",sep="")
+                try:
+                    f = parse_expr(coef_str, local_dict=local_dict)
+                except Exception as e:
+                    print(f"Error parsing coefficient: {coef_str}, {e}")
+                    f = None
+
+                Utils.write_in_file(" "*(globals.spaces+8),"case ",coef_idx+1,":",sep="")
                 Utils.write_in_file(' ' * (globals.spaces+12),"switch(k)\n",' ' * (globals.spaces+12),"{",sep="")
+
                 # Third level switch: first derivative variable
-                for iteration_3 in range(len(globals.main_variables)):
-                    deriv=parse_expr(globals.main_variables[iteration_3], local_dict={'S':S})
+                for var1_idx, var1_name in enumerate(globals.main_variables):
+                    var1_symbol = local_dict[var1_name]
+
                     # Compute first derivative
-                    first_diff=diff(f,deriv)
-                    Utils.write_in_file(" "*(globals.spaces+16),"case ",iteration_3+1,end=";\n",sep="")
+                    first_diff = diff(f, var1_symbol) if f is not None else 0
+
+                    Utils.write_in_file(" "*(globals.spaces+16),"case ",var1_idx+1,":",sep="")
                     Utils.write_in_file(' ' * (globals.spaces+20),"switch(l)\n",' ' * (globals.spaces+20),"{",sep="")
                     globals.spaces+=4
+
                     # Innermost switch: second derivative variable
-                    for iteration_4 in range(len(globals.main_variables)):
-                        deriv_2=parse_expr(globals.main_variables[iteration_4], local_dict={'S':S})
-                        Utils.write_in_file(" "*(globals.spaces+20),"//Coefficient: ",f,sep="")
-                        Utils.write_in_file(" "*(globals.spaces+20),"//Derivative with respect to: ",deriv,sep="")
-                        Utils.write_in_file(" "*(globals.spaces+20),"//First derivative: ",first_diff,sep="")
-                        Utils.write_in_file(" "*(globals.spaces+20),"//Derivative with respect to: ",deriv_2,sep="")
+                    for var2_idx, var2_name in enumerate(globals.main_variables):
+                        var2_symbol = local_dict[var2_name]
+
+                        Utils.write_in_file(" "*(globals.spaces+20),"// Coefficient: ",coef_str,sep="")
+                        Utils.write_in_file(" "*(globals.spaces+20),"// d/d",var1_name,sep="")
+                        Utils.write_in_file(" "*(globals.spaces+20),"// d²/d",var2_name,sep="")
+
                         # Compute and write the second derivative
-                        Utils.write_in_file(" "*(globals.spaces+20),"case ",iteration_4+1,": return ",diff(first_diff,deriv_2),end=";\n",sep="")
+                        second_diff = diff(first_diff, var2_symbol) if first_diff != 0 else 0
+                        Utils.write_in_file(" "*(globals.spaces+20),"case ",var2_idx+1,": return ",second_diff,end=";\n",sep="")
                         Utils.write_in_file()
+
                     Utils.write_in_file(" "*(globals.spaces+16),"}",sep="")
                     globals.spaces-=4
+
                 Utils.write_in_file(" "*(globals.spaces+12),"}",sep="")
+
             Utils.write_in_file(" "*(globals.spaces+4),"}",sep="")
+
         globals.spaces-=8
         Utils.write_in_file(" "*(globals.spaces+4),"}\n"," "*globals.spaces,"}",sep="")
 
-    
+    @staticmethod
     def process_equation_coefficients():
         """
         Main processing function that extracts and organizes coefficients from differential equations
-        
+
         Process:
         1. First pass: Collect all variables from the equations
         2. Second pass: Extract coefficients for each variable in each equation
@@ -243,69 +325,63 @@ class Generator:
         """
         # First pass: collect all variables from diff() expressions
         for equation in globals.equations:
-            # Find the left side variable (e.g., diff(x) = ...)
-            first_diff = re.search(r"diff\((.*?)\)\s*=", equation)
-            if first_diff:
-                globals.main_variables.append(first_diff.group(1))
-            
-            # Extract the right side of the equation
-            right_side = equation.split('=')[1]
-            # Find all variables inside diff() on the right side
-            vars_in_diffs = re.findall(r'diff\(([a-zA-Z0-9]+)\)', right_side)
-            globals.all_variables.update(vars_in_diffs)
-        
-        # Sort variables for consistent ordering
-        all_variables_list = sorted(list(globals.all_variables))
-        
-        # Second pass: process coefficients for each equation
-        for equation in globals.equations:
-            # Get the right side of the equation
+            # Extract the left side (what's being differentiated)
+            left_match = re.search(r"diff\(([a-zA-Z0-9_]+)\)\s*=", equation)
+            if left_match:
+                main_var = left_match.group(1)
+                globals.main_variables.append(main_var)
+
+            # Extract the right side
             right_side = equation.split('=')[1].strip()
-            # Split into terms (assuming addition)
-            terms = right_side.split('+')
-            
-            # Initialize coefficients dictionary with '0' for all variables
-            current_coefficients = {var: ['0'] for var in all_variables_list}
-            
-            # Process each term to extract coefficients
+
+            # Find all diff() types on right side (t, W1, W2, w3, w4, etc.)
+            diff_types = re.findall(r'diff\(([a-zA-Z0-9_]+)\)', right_side)
+            globals.all_variables.update(diff_types)
+
+        all_variables_list = sorted(list(globals.all_variables))
+
+        # Second pass: extract coefficients for each differential type
+        for equation in globals.equations:
+            right_side = equation.split('=')[1].strip()
+
+            # Initialize all coefficients to 0
+            current_coefficients = {var: '0' for var in all_variables_list}
+
+            # Split by + but handle - signs properly
+            right_side_normalized = right_side.replace(' - ', ' + -')
+            terms = [t.strip() for t in right_side_normalized.split('+') if t.strip()]
+
             for term in terms:
-                # Find the variable in diff(variable)
-                diff_match = re.search(r'diff\(([a-zA-Z0-9]+)\)', term)
+                term = term.strip()
+
+                # Find which differential this term contributes to
+                diff_match = re.search(r'\*\s*diff\(([a-zA-Z0-9_]+)\)', term)
                 if diff_match:
-                    var = diff_match.group(1)
-                    # Extract coefficient (everything before diff())
+                    diff_var = diff_match.group(1)
+
+                    # Extract everything before diff() as the coefficient
                     coef = term[:diff_match.start()].strip()
-                    
-                    # Clean up the coefficient string
-                    if coef:
-                        # Remove leading '+' sign
-                        if coef.startswith('+'):
-                            coef = coef[1:]
-                        coef = coef.strip()
-                        # Remove trailing '*' multiplication sign
-                        if coef.endswith('*'):
-                            coef = coef[:-1]
-                        # Default to '1' if coefficient is empty
-                        if not coef:
-                            coef = '1'
-                    else:
+
+                    # Clean up the coefficient
+                    if coef.endswith('*'):
+                        coef = coef[:-1].strip()
+
+                    if not coef or coef == '+':
                         coef = '1'
-                    
-                    # Store the coefficient for this variable
-                    current_coefficients[var] = [coef]
-            
-            # Add to global list of equation coefficients
+                    elif coef == '-':
+                        coef = '-1'
+
+                    current_coefficients[diff_var] = coef
+
             globals.equations_coefficients.append(current_coefficients)
-        
-        # Reorganize coefficients: group by variable across all equations
+
+        # Reorganize coefficients by variable
         for var in all_variables_list:
             globals.final_coefficients[var] = []
             for eq_coef in globals.equations_coefficients:
                 globals.final_coefficients[var].append(eq_coef[var])
-        
-        # Separate coefficients for variables other than 't'
-        # (t coefficients are handled separately in floatA)
+
+        # Separate coefficients for non-'t' variables
         for key in globals.final_coefficients:
-            if key == "t":
-                continue
-            globals.other_diff_coeffs.append(globals.final_coefficients[key])
+            if key != "t":
+                globals.other_diff_coeffs.append(globals.final_coefficients[key])
